@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/auth/auth_controller.dart';
 import '../features/auth/presentation/delete_account_screen.dart';
+import '../features/auth/presentation/email_login_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/sign_up_details_screen.dart';
@@ -72,6 +73,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       // the AuthInitial phase only.
       const authRoutes = {
         '/sign-in',
+        '/sign-in/email',
         '/signup',
         '/signup/verify',
         '/forgot-password',
@@ -107,6 +109,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/sign-in',
         name: 'sign-in',
         builder: (context, state) => const SignInScreen(),
+      ),
+      GoRoute(
+        path: '/sign-in/email',
+        name: 'email-login',
+        builder: (context, state) => const EmailLoginScreen(),
       ),
       GoRoute(
         path: '/signup',
