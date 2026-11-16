@@ -29,6 +29,7 @@ const STATIC_ROUTES: Array<{
     { path: "/policies", priority: 0.3, changeFrequency: "yearly" },
     { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
     { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
+    { path: "/support", priority: 0.4, changeFrequency: "monthly" },
     { path: "/sms-policy", priority: 0.3, changeFrequency: "yearly" },
 ];
 
