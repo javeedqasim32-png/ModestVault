@@ -10,6 +10,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/comments/comment_models.dart';
 import '../../../core/comments/comment_repository.dart';
+import '../../../shared/widgets/safety_actions.dart';
 
 // Mirrors src/components/listings/ListingComments.tsx: a tan "Have a question
 // about this item?" banner with one Ask CTA, question cards, replies nested
@@ -64,6 +65,18 @@ class _ListingCommentsSectionState extends ConsumerState<ListingCommentsSection>
   }
 
   bool get _signedIn => ref.read(authControllerProvider) is AuthAuthenticated;
+
+  String? get _viewerId {
+    final auth = ref.read(authControllerProvider);
+    return auth is AuthAuthenticated ? auth.session.user.id : null;
+  }
+
+  /// Block a comment's author; their comments then drop out of the thread.
+  Future<void> _block(CommentAuthor author) async {
+    if (!_requireSignIn()) return;
+    final done = await confirmAndBlock(context, ref, userId: author.id, name: author.name);
+    if (done) await _load();
+  }
 
   Future<void> _load() async {
     try {
@@ -197,6 +210,8 @@ class _ListingCommentsSectionState extends ConsumerState<ListingCommentsSection>
                   onSendReply: () => _submit(_replyCtrl.text, parentId: c.id),
                   onDelete: _delete,
                   onReport: _report,
+                  viewerId: _viewerId,
+                  onBlock: _block,
                 ),
               ),
             if (hidden > 0)
@@ -363,6 +378,8 @@ class _QuestionCard extends StatelessWidget {
     required this.onSendReply,
     required this.onDelete,
     required this.onReport,
+    required this.viewerId,
+    required this.onBlock,
   });
   final ListingComment c;
   final bool busy;
@@ -375,6 +392,8 @@ class _QuestionCard extends StatelessWidget {
   final VoidCallback onSendReply;
   final void Function(String id) onDelete;
   final void Function(String id) onReport;
+  final String? viewerId;
+  final void Function(CommentAuthor author) onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -413,8 +432,10 @@ class _QuestionCard extends StatelessWidget {
                   canDelete: c.canDelete,
                   reported: reported.contains(c.id),
                   busy: busy,
+                  isMine: c.author.id == viewerId,
                   onDelete: () => onDelete(c.id),
                   onReport: () => onReport(c.id),
+                  onBlock: () => onBlock(c.author),
                 ),
             ],
           ),
@@ -435,8 +456,10 @@ class _QuestionCard extends StatelessWidget {
                       r: r,
                       busy: busy,
                       reported: reported.contains(r.id),
+                      isMine: r.author.id == viewerId,
                       onDelete: () => onDelete(r.id),
                       onReport: () => onReport(r.id),
+                      onBlock: () => onBlock(r.author),
                     ),
                   ),
                 if (!c.deleted && !replying)
@@ -481,12 +504,14 @@ class _QuestionCard extends StatelessWidget {
 }
 
 class _ReplyPanel extends StatelessWidget {
-  const _ReplyPanel({required this.r, required this.busy, required this.reported, required this.onDelete, required this.onReport});
+  const _ReplyPanel({required this.r, required this.busy, required this.reported, required this.isMine, required this.onDelete, required this.onReport, required this.onBlock});
   final ListingComment r;
   final bool busy;
   final bool reported;
+  final bool isMine;
   final VoidCallback onDelete;
   final VoidCallback onReport;
+  final VoidCallback onBlock;
 
   @override
   Widget build(BuildContext context) {
@@ -523,7 +548,7 @@ class _ReplyPanel extends StatelessWidget {
                 ),
               ),
               if (!r.deleted)
-                _Kebab(canDelete: r.canDelete, reported: reported, busy: busy, onDelete: onDelete, onReport: onReport, small: true),
+                _Kebab(canDelete: r.canDelete, reported: reported, busy: busy, isMine: isMine, onDelete: onDelete, onReport: onReport, onBlock: onBlock, small: true),
             ],
           ),
           const SizedBox(height: 6),
@@ -562,12 +587,14 @@ class _Avatar extends StatelessWidget {
 }
 
 class _Kebab extends StatelessWidget {
-  const _Kebab({required this.canDelete, required this.reported, required this.busy, required this.onDelete, required this.onReport, this.small = false});
+  const _Kebab({required this.canDelete, required this.reported, required this.busy, required this.isMine, required this.onDelete, required this.onReport, required this.onBlock, this.small = false});
   final bool canDelete;
   final bool reported;
   final bool busy;
+  final bool isMine;
   final VoidCallback onDelete;
   final VoidCallback onReport;
+  final VoidCallback onBlock;
   final bool small;
 
   @override
@@ -581,12 +608,20 @@ class _Kebab extends StatelessWidget {
         icon: const Icon(LucideIcons.ellipsisVertical, color: _muted),
         color: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: _hairline)),
-        onSelected: (v) => v == 'delete' ? onDelete() : onReport(),
+        onSelected: (v) => switch (v) {
+          'delete' => onDelete(),
+          'block' => onBlock(),
+          _ => onReport(),
+        },
+        // A seller can delete AND report/block others' comments on their
+        // listing; nobody gets Report/Block on their own comment.
         itemBuilder: (_) => [
           if (canDelete)
-            PopupMenuItem(value: 'delete', enabled: !busy, child: Text('Delete', style: GoogleFonts.jost(fontSize: 13, color: const Color(0xFFB4463A))))
-          else
+            PopupMenuItem(value: 'delete', enabled: !busy, child: Text('Delete', style: GoogleFonts.jost(fontSize: 13, color: const Color(0xFFB4463A)))),
+          if (!isMine) ...[
             PopupMenuItem(value: 'report', enabled: !reported, child: Text(reported ? 'Reported' : 'Report', style: GoogleFonts.jost(fontSize: 13, color: _ink))),
+            PopupMenuItem(value: 'block', enabled: !busy, child: Text('Block user', style: GoogleFonts.jost(fontSize: 13, color: const Color(0xFFB4463A)))),
+          ],
         ],
       ),
     );

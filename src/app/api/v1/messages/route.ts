@@ -4,6 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { apiError } from "@/lib/api/errors";
 import { requireBearer } from "@/lib/api/bearer-auth";
 import { parseJsonBody } from "@/lib/api/validate";
+import {
+    BLOCKED_CONTACT_MESSAGE,
+    getBlockedIds,
+    isBlockedEitherWay,
+} from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +24,21 @@ export async function GET(req: NextRequest) {
     const principal = await requireBearer(req);
     if (!principal) return apiError("UNAUTHORIZED", "Sign in required.");
 
+    // Conversations with users the caller blocked leave their inbox.
+    const blockedIds = await getBlockedIds(principal.id);
     const rows = await prisma.conversation.findMany({
         where: {
             messages: { some: {} },
-            OR: [{ buyer_id: principal.id }, { seller_id: principal.id }],
+            OR: [
+                {
+                    buyer_id: principal.id,
+                    seller_id: { notIn: blockedIds },
+                },
+                {
+                    seller_id: principal.id,
+                    buyer_id: { notIn: blockedIds },
+                },
+            ],
         },
         orderBy: { updated_at: "desc" },
         include: {
@@ -134,6 +150,9 @@ export async function POST(req: NextRequest) {
         select: { id: true },
     });
     if (!seller) return apiError("NOT_FOUND", "Seller not found.");
+    if (await isBlockedEitherWay(principal.id, parsed.sellerId)) {
+        return apiError("FORBIDDEN", BLOCKED_CONTACT_MESSAGE);
+    }
 
     const conversation = await prisma.conversation.upsert({
         where: {

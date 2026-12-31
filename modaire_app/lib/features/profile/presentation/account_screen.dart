@@ -139,6 +139,10 @@ class AccountScreen extends ConsumerWidget {
                   onTap: () => context.push('/account/settings'),
                 ),
                 _Row(
+                  label: 'Blocked users',
+                  onTap: () => context.push('/account/blocked'),
+                ),
+                _Row(
                   label: 'Delete account',
                   onTap: () => context.push('/account/delete'),
                 ),

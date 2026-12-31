@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/app/actions/notifications";
+import { getBlockedIds, isBlockedEitherWay } from "@/lib/moderation";
 import { findBlockedContent, COMMENT_MAX_LENGTH } from "./guard";
 
 /**
@@ -82,6 +83,10 @@ export async function addComment(input: {
   if (!listing) throw new CommentError("NOT_FOUND", "Listing not found.");
   if (!["APPROVED", "PARTIAL_APPROVED"].includes(listing.moderation_status)) {
     throw new CommentError("LISTING_UNAVAILABLE", "This listing isn't open for comments.");
+  }
+  // A blocked user can't comment on the blocker's listings (and vice versa).
+  if (await isBlockedEitherWay(input.userId, listing.user_id)) {
+    throw new CommentError("FORBIDDEN", "You can't comment on this listing.");
   }
 
   // Rate limit (DB-backed — no Redis in this stack).
@@ -207,8 +212,25 @@ export async function listComments(listingId: string, viewer: Viewer): Promise<S
   const listing = await prisma.listing.findUnique({ where: { id: listingId }, select: { user_id: true } });
   if (!listing) throw new CommentError("NOT_FOUND", "Listing not found.");
 
+  // Comments by users the viewer blocked are hidden from the viewer. A hidden
+  // top-level comment takes its replies with it (they'd read out of context).
+  const blockedIds = await getBlockedIds(viewer?.id);
+  const blockedTopLevel = blockedIds.length
+    ? await prisma.listingComment.findMany({
+        where: { listing_id: listingId, parent_id: null, user_id: { in: blockedIds } },
+        select: { id: true },
+      })
+    : [];
+  const hiddenIds = blockedTopLevel.map((c) => c.id);
+
   const rows = await prisma.listingComment.findMany({
-    where: { listing_id: listingId },
+    where: {
+      listing_id: listingId,
+      ...(blockedIds.length ? { user_id: { notIn: blockedIds } } : {}),
+      ...(hiddenIds.length
+        ? { OR: [{ parent_id: null }, { parent_id: { notIn: hiddenIds } }] }
+        : {}),
+    },
     orderBy: { created_at: "asc" },
     select: {
       id: true, body: true, user_id: true, parent_id: true, deleted_at: true, created_at: true,

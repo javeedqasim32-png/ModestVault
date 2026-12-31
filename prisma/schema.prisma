@@ -50,6 +50,10 @@ model User {
   offersAsSeller     Offer[]    @relation("OfferSeller")
   listingComments    ListingComment[] @relation("ListingCommentAuthor")
   commentReports     CommentReport[]
+  blocksMade         UserBlock[]     @relation("UserBlocksMade")
+  blocksReceived     UserBlock[]     @relation("UserBlocksReceived")
+  contentReportsMade ContentReport[] @relation("ContentReportReporter")
+  contentReportsReceived ContentReport[] @relation("ContentReportReportedUser")
   refreshTokens      RefreshToken[]
   deviceTokens       DeviceToken[]
   listingPromotions   ListingPromotion[]
@@ -893,4 +897,48 @@ model SiteReview {
     updated_at     DateTime @updatedAt
 
     @@index([status, created_at])
+}
+
+// ---------------------------------------------------------------------------
+// Safety: user blocking + content reports (App Store guideline 1.2).
+// ---------------------------------------------------------------------------
+
+// One row per (blocker, blocked). A block is enforced in BOTH directions
+// for contact: neither side can start a conversation, send a message, or
+// make an offer to the other. The blocker additionally stops seeing the
+// blocked user's listings, comments and conversations. Admins can't be
+// blocked (support threads must stay reachable). See src/lib/moderation.
+model UserBlock {
+  id         String   @id @default(uuid())
+  blocker_id String
+  blocked_id String
+  blocker    User     @relation("UserBlocksMade", fields: [blocker_id], references: [id], onDelete: Cascade)
+  blocked    User     @relation("UserBlocksReceived", fields: [blocked_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@unique([blocker_id, blocked_id])
+  @@index([blocked_id])
+}
+
+// A report about a user, listing, message or conversation. Comments keep
+// their own CommentReport table. One open report per (reporter, target);
+// admins are notified on each new report and resolve it by setting
+// resolved_at (+ optional note).
+model ContentReport {
+  id               String    @id @default(uuid())
+  reporter_id      String
+  reporter         User      @relation("ContentReportReporter", fields: [reporter_id], references: [id], onDelete: Cascade)
+  target_type      String    // USER | LISTING | MESSAGE | CONVERSATION
+  target_id        String
+  reported_user_id String?   // the account responsible for the content, when known
+  reported_user    User?     @relation("ContentReportReportedUser", fields: [reported_user_id], references: [id], onDelete: SetNull)
+  reason           String    // SPAM | SCAM | HARASSMENT | INAPPROPRIATE | COUNTERFEIT | OTHER
+  details          String?
+  resolved_at      DateTime?
+  resolution_note  String?
+  created_at       DateTime  @default(now())
+
+  @@unique([reporter_id, target_type, target_id])
+  @@index([resolved_at, created_at])
+  @@index([reported_user_id])
 }

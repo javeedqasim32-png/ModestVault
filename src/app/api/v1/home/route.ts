@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireBearer } from "@/lib/api/bearer-auth";
+import { getBlockedIds } from "@/lib/moderation";
 import { serializeListingSummaryForMobile } from "@/lib/api/mobile-serializers";
 import { getEffectivePricesForListings } from "@/lib/promotions/get-effective-price";
 import { STYLE_TILES } from "@/lib/browse-tiles";
@@ -32,13 +34,18 @@ const TOP_SELLERS_LIMIT = 5;
 
 const heroUrl = "/hero-timeless-beauty.jpg";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+    // Public route, but a signed-in caller stops seeing sellers they blocked.
+    const blockedIds = await getBlockedIds((await requireBearer(req))?.id);
+    const notBlocked = blockedIds.length > 0 ? { user_id: { notIn: blockedIds } } : {};
+
     // NOT `as const` — Prisma's ListingWhereInput expects mutable string[]
     // for `moderation_status.in`, and readonly tuples don't structurally
     // fit. Plain object literal is inferred correctly.
     const baseWhere = {
         status: "AVAILABLE",
         moderation_status: { in: ["APPROVED", "PARTIAL_APPROVED"] },
+        ...notBlocked,
     };
 
     const [trendingRows, featuredRows, topSellerStats] = await Promise.all([
@@ -81,7 +88,7 @@ export async function GET() {
         }),
         prisma.listing.groupBy({
             by: ["user_id"],
-            where: { status: "AVAILABLE", moderation_status: "APPROVED" },
+            where: { status: "AVAILABLE", moderation_status: "APPROVED", ...notBlocked },
             _count: { _all: true },
             orderBy: { _count: { user_id: "desc" } },
             take: TOP_SELLERS_LIMIT,

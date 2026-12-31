@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { buildS3ImageUrl, getS3BucketName, uploadFile } from "@/lib/s3";
 import { createNotification } from "@/app/actions/notifications";
+import { BLOCKED_CONTACT_MESSAGE, isBlockedEitherWay } from "@/lib/moderation";
 
 const MESSAGE_IMAGE_ALLOWED_MIME = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
 const MESSAGE_IMAGE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -50,6 +51,7 @@ export async function startConversationWithSeller(input: { sellerId: string; lis
 
   const seller = await prisma.user.findUnique({ where: { id: sellerId }, select: { id: true } });
   if (!seller) return { error: "Seller not found." } as const;
+  if (await isBlockedEitherWay(userId, sellerId)) return { error: BLOCKED_CONTACT_MESSAGE } as const;
   const conversationDelegate = getConversationDelegate();
   if (!conversationDelegate) return { error: "Messaging is not available in this environment yet." } as const;
 
@@ -184,6 +186,8 @@ export async function sendConversationMessage(input: { conversationId: string; b
   if (conversation.buyer_id !== userId && conversation.seller_id !== userId) {
     return { error: "You do not have access to this conversation." } as const;
   }
+  const otherUserId = conversation.buyer_id === userId ? conversation.seller_id : conversation.buyer_id;
+  if (await isBlockedEitherWay(userId, otherUserId)) return { error: BLOCKED_CONTACT_MESSAGE } as const;
 
   // Optional image attachment. Mirrors the sharp + S3 pipeline used by the
   // listings and AI-cover endpoints: validate, downscale, upload, then store

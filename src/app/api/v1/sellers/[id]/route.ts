@@ -5,6 +5,7 @@ import { getSlugToUserMap } from "@/lib/user-slugs";
 import { serializeListingSummaryForMobile } from "@/lib/api/mobile-serializers";
 import { getEffectivePricesForListings } from "@/lib/promotions/get-effective-price";
 import { requireBearer } from "@/lib/api/bearer-auth";
+import { getBlockState } from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export async function GET(
             last_name: true,
             profile_image: true,
             created_at: true,
+            is_admin: true,
             listings: {
                 where: {
                     moderation_status: { in: ["APPROVED", "PARTIAL_APPROVED"] },
@@ -77,7 +79,7 @@ export async function GET(
 
     if (!seller) return apiError("NOT_FOUND", "Seller not found.");
 
-    const [followersCount, allReviewCount, followRow] = await Promise.all([
+    const [followersCount, allReviewCount, followRow, blockState] = await Promise.all([
         prisma.follow.count({ where: { following_id: seller.id } }),
         prisma.sellerReview.count({ where: { seller_id: seller.id } }),
         principal && principal.id !== seller.id
@@ -91,6 +93,9 @@ export async function GET(
                   select: { id: true },
               })
             : Promise.resolve(null),
+        principal && principal.id !== seller.id
+            ? getBlockState(principal.id, seller.id)
+            : Promise.resolve({ blockedByMe: false, blockedMe: false }),
     ]);
     const salesCount = seller.listings.filter((l) => l.status === "SOLD")
         .length;
@@ -119,6 +124,10 @@ export async function GET(
         memberSinceLabel: `Member since ${seller.created_at.toLocaleDateString("en-US", { month: "short", year: "numeric" })}`,
         isOwnProfile: principal?.id === seller.id,
         isFollowing: followRow !== null,
+        // Safety menu: signed-in viewers can report/block anyone but
+        // themselves and Modaire staff (support must stay reachable).
+        isBlocked: blockState.blockedByMe,
+        canBlock: Boolean(principal) && principal?.id !== seller.id && !seller.is_admin,
         stats: {
             sales: salesCount,
             followers: followersCount,

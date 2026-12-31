@@ -11,7 +11,9 @@ import '../../../app/theme.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/messages/message_models.dart';
 import '../../../core/messages/message_repository.dart';
+import '../../../core/moderation/moderation_repository.dart';
 import '../../../shared/utils/asset_url.dart';
+import '../../../shared/widgets/safety_actions.dart';
 
 /// Thread view — mirrors src/app/messages/[id]/page.tsx. Header with
 /// avatar + name + listing context, scrolling list of bubbles (mine
@@ -67,9 +69,30 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(threadProvider(widget.conversationId));
+    final thread = async.valueOrNull;
     return Scaffold(
       backgroundColor: const Color(0xFFFBF8F4),
-      appBar: const ModaireAppBar(),
+      appBar: ModaireAppBar(
+        extraActions: [
+          if (thread != null)
+            SafetyMenuButton(
+              reportTarget: ReportTarget.conversation,
+              reportTargetId: thread.id,
+              reportSubject: 'conversation',
+              // Modaire support can be reported but not blocked.
+              blockUserId:
+                  thread.otherUser.isAdmin ? null : thread.otherUser.id,
+              blockName: thread.otherUser.displayName,
+              isBlocked: thread.blockedByMe,
+              onBlockChanged: (blocked) {
+                ref.invalidate(threadProvider(thread.id));
+                // Blocking hides the conversation from the inbox, so
+                // leave the thread rather than sit on a hidden screen.
+                if (blocked && context.mounted) Navigator.of(context).maybePop();
+              },
+            ),
+        ],
+      ),
       body: async.when(
         loading: () => const Center(
           child: CircularProgressIndicator(
@@ -107,21 +130,63 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                   itemCount: reversed.length,
                   itemBuilder: (context, i) {
                     final m = reversed[i];
-                    return _MessageBubble(
+                    final bubble = _MessageBubble(
                       message: m,
                       otherInitial: thread.otherUser.initial,
+                    );
+                    if (m.mine) return bubble;
+                    // Long-press someone else's message to report it.
+                    return GestureDetector(
+                      onLongPress: () => showReportSheet(
+                        context,
+                        ref,
+                        target: ReportTarget.message,
+                        targetId: m.id,
+                        subject: 'message',
+                      ),
+                      child: bubble,
                     );
                   },
                 ),
               ),
-              _Composer(
-                controller: _input,
-                sending: _sending,
-                onSend: () => _send(thread),
-              ),
+              if (thread.canMessage)
+                _Composer(
+                  controller: _input,
+                  sending: _sending,
+                  onSend: () => _send(thread),
+                )
+              else
+                _BlockedNotice(blockedByMe: thread.blockedByMe),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Replaces the composer when either side has blocked the other.
+class _BlockedNotice extends StatelessWidget {
+  const _BlockedNotice({required this.blockedByMe});
+  final bool blockedByMe;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFFDDD3CB))),
+        ),
+        child: Text(
+          blockedByMe
+              ? 'You blocked this user. Unblock them from the ⋯ menu to send messages.'
+              : "You can't reply to this conversation.",
+          textAlign: TextAlign.center,
+          style: GoogleFonts.jost(fontSize: 13, color: const Color(0xFF8A7667)),
+        ),
       ),
     );
   }

@@ -40,6 +40,7 @@ import '../features/sell/presentation/sell_placeholder_screen.dart';
 import '../features/sell/presentation/seller_listing_photos_screen.dart';
 import '../features/offers/presentation/offers_screen.dart';
 import '../features/offers/presentation/offer_thread_screen.dart';
+import '../features/profile/presentation/blocked_users_screen.dart';
 import '../shared/widgets/main_shell.dart';
 
 class _AuthRefreshListenable extends ChangeNotifier {
@@ -336,6 +337,11 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                     path: 'delete',
                     name: 'account-delete',
                     builder: (context, state) => const DeleteAccountScreen(),
+                  ),
+                  GoRoute(
+                    path: 'blocked',
+                    name: 'account-blocked',
+                    builder: (context, state) => const BlockedUsersScreen(),
                   ),
                   GoRoute(
                     path: 'payouts',

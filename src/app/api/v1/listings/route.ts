@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { apiError } from "@/lib/api/errors";
 import { serializeListingSummaryForMobile } from "@/lib/api/mobile-serializers";
 import { getEffectivePricesForListings } from "@/lib/promotions/get-effective-price";
+import { requireBearer } from "@/lib/api/bearer-auth";
+import { getBlockedIds } from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -105,9 +107,13 @@ export async function GET(req: NextRequest) {
 
     const categories = multiCategories ?? (singleCategory ? [singleCategory] : null);
 
+    // Public route, but a signed-in caller stops seeing sellers they blocked.
+    const blockedIds = await getBlockedIds((await requireBearer(req))?.id);
+
     const where: Prisma.ListingWhereInput = {
         status: "AVAILABLE",
         moderation_status: { in: ["APPROVED", "PARTIAL_APPROVED"] },
+        ...(blockedIds.length > 0 ? { user_id: { notIn: blockedIds } } : {}),
         ...(categories && categories.length > 0
             ? { category: { in: categories } }
             : {}),

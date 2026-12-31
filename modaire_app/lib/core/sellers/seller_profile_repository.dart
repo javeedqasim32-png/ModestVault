@@ -60,6 +60,8 @@ class SellerProfile {
     required this.stats,
     required this.listings,
     required this.reviews,
+    this.isBlocked = false,
+    this.canBlock = false,
   });
 
   final String id;
@@ -73,6 +75,12 @@ class SellerProfile {
   final List<ListingSummary> listings;
   final List<SellerReview> reviews;
 
+  /// The viewer has blocked this seller.
+  final bool isBlocked;
+
+  /// The viewer may report/block (signed in, not their own profile, not staff).
+  final bool canBlock;
+
   SellerProfile copyWith({bool? isFollowing, SellerStats? stats}) =>
       SellerProfile(
         id: id,
@@ -85,6 +93,8 @@ class SellerProfile {
         stats: stats ?? this.stats,
         listings: listings,
         reviews: reviews,
+        isBlocked: isBlocked,
+        canBlock: canBlock,
       );
 
   String get displayName {
@@ -105,6 +115,8 @@ class SellerProfile {
         memberSinceLabel: json['memberSinceLabel'] as String,
         isOwnProfile: json['isOwnProfile'] as bool? ?? false,
         isFollowing: json['isFollowing'] as bool? ?? false,
+        isBlocked: json['isBlocked'] as bool? ?? false,
+        canBlock: json['canBlock'] as bool? ?? false,
         stats: SellerStats.fromJson(json['stats'] as Map<String, dynamic>),
         listings: (json['listings'] as List<dynamic>)
             .map((e) => ListingSummary.fromJson(e as Map<String, dynamic>))

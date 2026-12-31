@@ -8,15 +8,18 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/auth/auth_controller.dart';
 import '../../../core/cart/cart_controller.dart';
 import '../../../core/favorites/favorites_controller.dart';
 import '../../../core/listings/listing_models.dart';
 import '../../../core/listings/listing_repository.dart';
 import '../../../core/messages/message_repository.dart';
+import '../../../core/moderation/moderation_repository.dart';
 import '../../../core/recently_viewed/recently_viewed_store.dart';
 import '../../../shared/utils/asset_url.dart';
 import '../../../shared/utils/share_listing.dart';
 import '../../../shared/widgets/modaire_app_bar.dart';
+import '../../../shared/widgets/safety_actions.dart';
 import '../../offers/presentation/make_offer_button.dart';
 import '../../comments/presentation/listing_comments_section.dart';
 import '../widgets/similar_listings_rail.dart';
@@ -41,10 +44,32 @@ class ListingDetailScreen extends ConsumerWidget {
     ref.read(recentlyViewedStoreProvider.future).then(
           (store) => store.record(listingId),
         );
+    // Report / block menu: signed-in viewers, never on their own listing.
+    final auth = ref.watch(authControllerProvider);
+    final viewerId = auth is AuthAuthenticated ? auth.session.user.id : null;
+    final detail = detailAsync.valueOrNull;
+    final seller = detail?.seller;
+    final showSafety =
+        detail != null && viewerId != null && seller?.id != viewerId;
     return Scaffold(
       backgroundColor: ModaireColors.detailPageBg,
       appBar: ModaireAppBar(
         backgroundColor: ModaireColors.detailPageBg,
+        extraActions: [
+          if (showSafety)
+            SafetyMenuButton(
+              reportTarget: ReportTarget.listing,
+              reportTargetId: detail.id,
+              reportSubject: 'listing',
+              blockUserId: seller?.id,
+              blockName: seller?.displayName ?? 'this seller',
+              onBlockChanged: (blocked) {
+                // The blocked seller's listings disappear from feeds, so
+                // step back out of this one.
+                if (blocked && context.mounted) Navigator.of(context).maybePop();
+              },
+            ),
+        ],
       ),
       body: detailAsync.when(
         loading: () => const _ScaffoldedCenter(child: CircularProgressIndicator(

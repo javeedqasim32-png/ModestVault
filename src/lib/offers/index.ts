@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/app/actions/notifications";
+import { BLOCKED_CONTACT_MESSAGE, isBlockedEitherWay } from "@/lib/moderation";
 import { getEffectivePriceForListing, getEffectivePricesForListings, type EffectivePrice } from "@/lib/promotions/get-effective-price";
 
 /**
@@ -96,6 +97,9 @@ export async function createOffer(input: {
   if (listing.user_id === input.buyerId) {
     throw new OfferError("FORBIDDEN", "You can't make an offer on your own listing.");
   }
+  if (await isBlockedEitherWay(input.buyerId, listing.user_id)) {
+    throw new OfferError("FORBIDDEN", BLOCKED_CONTACT_MESSAGE);
+  }
   if (listing.status !== "AVAILABLE" || listing.moderation_status !== "APPROVED") {
     throw new OfferError("LISTING_UNAVAILABLE", "This item isn't available for offers.");
   }
@@ -154,6 +158,9 @@ export async function counterOffer(input: {
   const offer = await loadActionable(input.offerId);
   const role = requireRole(offer, input.actorId);
   requireTurn(offer, role);
+  if (await isBlockedEitherWay(offer.buyer_id, offer.seller_id)) {
+    throw new OfferError("FORBIDDEN", BLOCKED_CONTACT_MESSAGE);
+  }
 
   // A buyer's counter is still a buyer offer: can't exceed asking. A seller
   // may counter above the buyer's offer (up to, not beyond, their own price).

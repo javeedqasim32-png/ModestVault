@@ -4,6 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { apiError } from "@/lib/api/errors";
 import { requireBearer } from "@/lib/api/bearer-auth";
 import { parseJsonBody } from "@/lib/api/validate";
+import {
+    BLOCKED_CONTACT_MESSAGE,
+    getBlockState,
+    isBlockedEitherWay,
+} from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -81,7 +86,12 @@ export async function GET(
         .catch(() => {});
 
     const other = conv.buyer_id === principal.id ? conv.seller : conv.buyer;
+    // blockedByMe drives the app's Block/Unblock menu; canMessage disables
+    // the composer when either side has blocked the other.
+    const blockState = await getBlockState(principal.id, other.id);
     return NextResponse.json({
+        blockedByMe: blockState.blockedByMe,
+        canMessage: !blockState.blockedByMe && !blockState.blockedMe,
         id: conv.id,
         otherUser: {
             id: other.id,
@@ -126,6 +136,12 @@ export async function POST(
     if (!conv) return apiError("NOT_FOUND", "Conversation not found.");
     if (conv.buyer_id !== principal.id && conv.seller_id !== principal.id) {
         return apiError("NOT_FOUND", "Conversation not found.");
+    }
+
+    const otherId =
+        conv.buyer_id === principal.id ? conv.seller_id : conv.buyer_id;
+    if (await isBlockedEitherWay(principal.id, otherId)) {
+        return apiError("FORBIDDEN", BLOCKED_CONTACT_MESSAGE);
     }
 
     const parsed = await parseJsonBody(req, SendBody);

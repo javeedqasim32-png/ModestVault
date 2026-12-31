@@ -124,6 +124,8 @@ class ConversationThread {
     required this.otherUser,
     this.listing,
     required this.messages,
+    this.blockedByMe = false,
+    this.canMessage = true,
   });
 
   final String id;
@@ -131,9 +133,17 @@ class ConversationThread {
   final ConversationListingRef? listing;
   final List<ChatMessage> messages;
 
+  /// The caller has blocked the other user (drives Block/Unblock).
+  final bool blockedByMe;
+
+  /// False when either side has blocked the other: the composer is hidden.
+  final bool canMessage;
+
   factory ConversationThread.fromJson(Map<String, dynamic> json) =>
       ConversationThread(
         id: json['id'] as String,
+        blockedByMe: (json['blockedByMe'] as bool?) ?? false,
+        canMessage: (json['canMessage'] as bool?) ?? true,
         otherUser:
             MessageOtherUser.fromJson(json['otherUser'] as Map<String, dynamic>),
         listing: json['listing'] == null

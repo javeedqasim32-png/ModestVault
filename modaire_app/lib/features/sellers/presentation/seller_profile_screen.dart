@@ -8,10 +8,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/messages/message_repository.dart';
+import '../../../core/moderation/moderation_repository.dart';
 import '../../../core/sellers/seller_profile_repository.dart';
 import '../../../shared/utils/asset_url.dart';
 import '../../../shared/widgets/listing_grid.dart';
 import '../../../shared/widgets/modaire_app_bar.dart';
+import '../../../shared/widgets/safety_actions.dart';
 
 /// Public seller profile — mirrors src/app/[id]/page.tsx mobile layout.
 /// Header band (#ECE5DC) with avatar + name + member-since + 3-stat
@@ -24,10 +26,23 @@ class SellerProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(sellerProfileProvider(sellerId));
+    final profile = async.valueOrNull;
 
     return Scaffold(
       backgroundColor: const Color(0xFFFBF8F4),
-      appBar: const ModaireAppBar(),
+      appBar: ModaireAppBar(
+        extraActions: [
+          if (profile != null && profile.canBlock)
+            SafetyMenuButton(
+              reportTarget: ReportTarget.user,
+              reportTargetId: profile.id,
+              reportSubject: profile.displayName,
+              blockUserId: profile.id,
+              blockName: profile.displayName,
+              isBlocked: profile.isBlocked,
+            ),
+        ],
+      ),
       body: async.when(
         loading: () => const Center(
           child: CircularProgressIndicator(
