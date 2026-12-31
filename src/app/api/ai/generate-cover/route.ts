@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { auth } from "@/auth";
 import { buildS3ImageUrl, getS3BucketName, s3, uploadFile } from "@/lib/s3";
+import { makeImageVariants } from "@/lib/image-variants";
 import {
   DEFAULT_SKIN_TONE,
   getSkinToneTemplateUrl,
@@ -356,6 +357,8 @@ export async function POST(req: NextRequest) {
       const outKey = `listings/ai-generated/${userId}/${imageId}.png`;
       await uploadFile(imageBuffer, outKey, "image/png", bucket);
       finalImageUrl = buildS3ImageUrl(outKey, bucket);
+      // Small display copies next to the PNG (see src/lib/image-variants.ts).
+      await makeImageVariants(imageBuffer, outKey, bucket);
     } catch (err) {
       console.error("[AI COVER] Failed to save final image to S3:", err);
       return NextResponse.json({ error: "Failed to save the generated cover image." }, { status: 500 });

@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import fs from "fs/promises";
 import path from "path";
@@ -88,6 +88,31 @@ export async function downloadFile(key: string, bucket: string): Promise<Buffer 
  * same surface as `uploadFile`'s local branch — so the flow works without
  * real AWS credentials on a laptop.
  */
+/**
+ * True when an object exists. Mirrors uploadFile's local-mode behavior
+ * (checks `public/<key>` in dev). Any S3 error other than "not found" is
+ * rethrown so callers don't mistake an outage for a missing file.
+ */
+export async function fileExists(key: string, bucket: string): Promise<boolean> {
+  if (isLocalEnvironment) {
+    try {
+      await fs.stat(path.join(process.cwd(), "public", key));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
+  } catch (err) {
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    const name = (err as { name?: string })?.name;
+    if (status === 404 || name === "NotFound" || name === "NoSuchKey") return false;
+    throw err;
+  }
+}
+
 export async function getPresignedPutUrl(
   key: string,
   contentType: string,

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { apiError } from "@/lib/api/errors";
 import { requireBearer } from "@/lib/api/bearer-auth";
+import { ensureImageVariantsForUrls } from "@/lib/image-variants";
+import { getS3BucketName } from "@/lib/s3";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +81,15 @@ export async function POST(
         return apiError("INVALID_INPUT", "Price must be a number greater than 0.");
     }
 
+    // Attach the small display copies (thumb/medium webp). Finalize already
+    // made them for uploaded photos and the AI worker for covers; this finds
+    // them (or makes any that are missing) BEFORE the transaction so no S3
+    // work happens while it's open. Failures leave nulls = old behavior.
+    const bucket = getS3BucketName();
+    const variants = bucket
+        ? await ensureImageVariantsForUrls(allPhotos, bucket)
+        : new Map<string, { thumbUrl: string | null; mediumUrl: string | null }>();
+
     const created = await prisma.$transaction(async (tx) => {
         const listing = await tx.listing.create({
             data: {
@@ -102,6 +113,8 @@ export async function POST(
             data: allPhotos.map((url, idx) => ({
                 listingId: listing.id,
                 imageUrl: url,
+                thumbUrl: variants.get(url)?.thumbUrl ?? null,
+                mediumUrl: variants.get(url)?.mediumUrl ?? null,
                 imageOrder: idx,
             })),
         });

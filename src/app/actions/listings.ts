@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { buildS3ImageUrl, getS3BucketName, s3, uploadFile, deleteS3Directory } from "@/lib/s3";
+import { ensureImageVariantsForUrls } from "@/lib/image-variants";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { validateListingTaxonomy } from "@/lib/taxonomyValidation";
@@ -303,6 +304,20 @@ export async function createListing(formData: FormData) {
         if (!coverImage) {
             logCreateListingReject("no_cover_image", { userId: session.user.id, listingId });
             return { error: "No valid image was uploaded." };
+        }
+
+        // AI covers and draft photos arrive as bare URLs. Attach their small
+        // display copies (thumb/medium webp) — found if they already exist,
+        // created otherwise — so tiles don't load the full original.
+        const bareUrls = listingImages.filter((img) => !img.thumbUrl || !img.mediumUrl).map((img) => img.imageUrl);
+        if (bareUrls.length > 0) {
+            const variants = await ensureImageVariantsForUrls(bareUrls, bucket);
+            for (const img of listingImages) {
+                const v = variants.get(img.imageUrl);
+                if (!v) continue;
+                img.thumbUrl = img.thumbUrl ?? v.thumbUrl;
+                img.mediumUrl = img.mediumUrl ?? v.mediumUrl;
+            }
         }
 
         // 3. Save listing and listing images to database

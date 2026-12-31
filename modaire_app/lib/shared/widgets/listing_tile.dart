@@ -52,17 +52,27 @@ class ListingTile extends ConsumerWidget {
                   fit: StackFit.expand,
                   children: [
                     Container(color: ModaireColors.tileImageBg),
-                    CachedNetworkImage(
-                      imageUrl: resolveAssetUrl(listing.mediumUrl),
-                      fit: BoxFit.cover,
-                      fadeInDuration: const Duration(milliseconds: 200),
-                      placeholder: (_, __) =>
-                          Container(color: ModaireColors.tileImageBg),
-                      errorWidget: (_, __, ___) => Container(
-                        color: ModaireColors.tileImageBg,
-                        child: const Icon(
-                          Icons.image_outlined,
-                          color: ModaireColors.tileBorder,
+                    // Decode at the tile's on-screen pixel size, not the
+                    // file's: keeps memory and scroll jank down in long
+                    // grids even when a source image is large.
+                    LayoutBuilder(
+                      builder: (context, constraints) => CachedNetworkImage(
+                        imageUrl: resolveAssetUrl(listing.mediumUrl),
+                        fit: BoxFit.cover,
+                        memCacheWidth: constraints.maxWidth.isFinite
+                            ? (constraints.maxWidth *
+                                    MediaQuery.devicePixelRatioOf(context))
+                                .round()
+                            : null,
+                        fadeInDuration: const Duration(milliseconds: 200),
+                        placeholder: (_, __) =>
+                            Container(color: ModaireColors.tileImageBg),
+                        errorWidget: (_, __, ___) => Container(
+                          color: ModaireColors.tileImageBg,
+                          child: const Icon(
+                            Icons.image_outlined,
+                            color: ModaireColors.tileBorder,
+                          ),
                         ),
                       ),
                     ),

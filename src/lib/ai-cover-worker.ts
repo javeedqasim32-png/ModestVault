@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@/lib/prisma";
 import { buildS3ImageUrl, downloadFile, getS3BucketName, s3, uploadFile } from "@/lib/s3";
+import { makeImageVariants } from "@/lib/image-variants";
 import { getSkinToneTemplateUrl } from "@/lib/ai-cover-options";
 import { buildAICoverPrompt, describeSlot, type SlotRole } from "@/lib/ai-cover-prompt";
 import { createNotification } from "@/app/actions/notifications";
@@ -170,6 +171,10 @@ async function runGenerationAndStore(job: any): Promise<void> {
     const outKey = `listings/ai-generated/${userId}/${imageId}.png`;
     await uploadFile(imageBuffer, outKey, "image/png", bucket);
     const finalImageUrl = buildS3ImageUrl(outKey, bucket);
+    // Small display copies (~12 KB / ~70 KB webp) next to the ~2 MB PNG, so
+    // grids and the app never download the full PNG. Non-fatal: publish
+    // (ensureImageVariants) retries if this fails.
+    await makeImageVariants(imageBuffer, outKey, bucket);
 
     await (prisma as any).aICoverJob.update({
         where: { id: job.id },

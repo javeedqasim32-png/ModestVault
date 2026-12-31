@@ -250,6 +250,11 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               child: CachedNetworkImage(
                 imageUrl: resolveAssetUrl(images[i].bestDisplayUrl),
                 fit: BoxFit.cover,
+                // Full-width gallery: decode at screen width, not file size.
+                // The lightbox (zoom) still loads the full original.
+                memCacheWidth: (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 placeholder: (_, __) =>
                     Container(color: ModaireColors.tileImageBg),
                 errorWidget: (_, __, ___) =>
